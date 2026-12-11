@@ -57,6 +57,7 @@ if (-not $DryRun) {
 }
 
 $seenUsernames = @{}
+$checkedTargets = @{}
 
 foreach ($user in $users) {
     $firstName = ([string]$user.FirstName).Trim()
@@ -93,6 +94,23 @@ foreach ($user in $users) {
 
     if ($DryRun) {
         Write-Host "[DRY RUN] Would create $display ($upn) in $ouPath and add to $group" -ForegroundColor Yellow
+        continue
+    }
+
+    if (-not $checkedTargets.ContainsKey($department)) {
+        try {
+            Get-ADOrganizationalUnit -Identity $ouPath -ErrorAction Stop | Out-Null
+            Get-ADGroup -Identity $group -ErrorAction Stop | Out-Null
+            $checkedTargets[$department] = $true
+        }
+        catch {
+            $checkedTargets[$department] = $false
+            Write-Host "ERROR: target OU '$ouPath' or group '$group' is unavailable: $($_.Exception.Message)" -ForegroundColor Red
+            continue
+        }
+    }
+    if (-not $checkedTargets[$department]) {
+        Write-Host "SKIP: department target '$department' failed its preflight check." -ForegroundColor Yellow
         continue
     }
 
