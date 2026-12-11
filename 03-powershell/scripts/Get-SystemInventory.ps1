@@ -1,35 +1,62 @@
 <#
 .SYNOPSIS
-    Collects a basic system inventory and exports it to a CSV file.
+    Collects a basic system inventory and exports it to CSV.
 .DESCRIPTION
-    Reads computer name, OS, hardware and disk information with CIM,
-    prints a summary on screen and saves it to inventory-report.csv.
+    Reads computer, OS, hardware and fixed-disk information with CIM.
+.PARAMETER OutputPath
+    Optional destination path for the CSV report.
 #>
+[CmdletBinding()]
+param(
+    [string]$OutputPath = (Join-Path $PSScriptRoot "inventory-report.csv")
+)
 
-$os   = Get-CimInstance Win32_OperatingSystem
-$cs   = Get-CimInstance Win32_ComputerSystem
-$cpu  = Get-CimInstance Win32_Processor | Select-Object -First 1
-$disks = Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3"
+$ErrorActionPreference = "Stop"
 
-$diskInfo = ($disks | ForEach-Object {
-    "{0} {1} GB free of {2} GB" -f $_.DeviceID,
-        [math]::Round($_.FreeSpace / 1GB, 1),
-        [math]::Round($_.Size / 1GB, 1)
-}) -join " | "
+try {
+    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    $computer = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
+    $cpu = Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1
+    $disks = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" -ErrorAction Stop)
 
-$report = [PSCustomObject]@{
-    ComputerName = $env:COMPUTERNAME
-    OS           = $os.Caption
-    OSVersion    = $os.Version
-    Manufacturer = $cs.Manufacturer
-    Model        = $cs.Model
-    CPU          = $cpu.Name
-    RAM_GB       = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
-    Disks        = $diskInfo
-    LastBoot     = $os.LastBootUpTime
-    ReportDate   = Get-Date -Format "yyyy-MM-dd HH:mm"
+    $diskInfo = ($disks | ForEach-Object {
+        if ($_.Size -gt 0) {
+            "{0}: {1} GB free / {2} GB total" -f $_.DeviceID,
+                [math]::Round($_.FreeSpace / 1GB, 1),
+                [math]::Round($_.Size / 1GB, 1)
+        }
+        else {
+            "{0}: capacity unavailable" -f $_.DeviceID
+        }
+    }) -join " | "
+
+    if ([string]::IsNullOrWhiteSpace($diskInfo)) {
+        $diskInfo = "No fixed disks returned"
+    }
+
+    $report = [PSCustomObject]@{
+        ComputerName = $env:COMPUTERNAME
+        OS           = $os.Caption
+        OSVersion    = $os.Version
+        Manufacturer = $computer.Manufacturer
+        Model        = $computer.Model
+        CPU          = if ($cpu) { $cpu.Name } else { "Unavailable" }
+        RAM_GB       = [math]::Round($computer.TotalPhysicalMemory / 1GB, 1)
+        Disks        = $diskInfo
+        LastBoot     = $os.LastBootUpTime
+        ReportDate   = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    }
+
+    $parent = Split-Path -Parent $OutputPath
+    if ($parent -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
+
+    $report | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Format-List
+    Write-Output "Report saved to $OutputPath"
 }
-
-$report | Format-List
-$report | Export-Csv -Path "$PSScriptRoot\inventory-report.csv" -NoTypeInformation -Encoding UTF8
-Write-Host "Report saved to $PSScriptRoot\inventory-report.csv" -ForegroundColor Green
+catch {
+    Write-Error "Inventory collection or export failed: $($_.Exception.Message)"
+    exit 1
+}
