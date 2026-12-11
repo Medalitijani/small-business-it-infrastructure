@@ -72,6 +72,10 @@ The policies demonstrate department-based configuration and security controls. T
 | 3. PowerShell | Inventory, disk-space reporting and CSV-driven AD user script | [03-powershell](03-powershell/README.md) |
 | 4. IT support | Troubleshooting, onboarding, backup and restore guidance | [04-documentation](04-documentation/README.md) |
 
+## Troubleshooting reference
+
+A repeatable first-response sequence for common lab faults is documented in [Troubleshooting and validation](05-troubleshooting/README.md). It covers VLANs, trunks, DHCP, ACLs, DNS, Active Directory, and PowerShell execution. Treat proposed causes as hypotheses until confirmed by simulator or Windows-host evidence.
+
 ## Skills demonstrated
 
 - **Network administration:** IPv4 subnetting, VLAN segmentation, 802.1Q, router-on-a-stick, DHCP and extended ACLs.
